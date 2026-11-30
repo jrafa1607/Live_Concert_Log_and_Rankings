@@ -216,6 +216,34 @@
         .rank-column-red .rank-number { color: #ff0055; }
         .rank-column-blue .rank-number { color: #00d2ff; }
 
+        .rank-table th.rank-move-head { text-align: right; }
+
+        .rank-table td.rank-move {
+            width: 80px;
+            white-space: nowrap;
+            text-align: right;
+            padding: 8px 10px;
+        }
+
+        .move-btn {
+            background: #0b0c10;
+            border: 1px solid #2d3545;
+            color: #858b9c;
+            border-radius: 4px;
+            width: 28px;
+            height: 28px;
+            margin-left: 4px;
+            cursor: pointer;
+            font-size: 0.75rem;
+            line-height: 1;
+            transition: all 0.15s ease;
+        }
+        .rank-column-red .move-btn:hover:not(:disabled) { color: #ff0055; border-color: #ff0055; }
+        .rank-column-blue .move-btn:hover:not(:disabled) { color: #00d2ff; border-color: #00d2ff; }
+        .move-btn:disabled { opacity: 0.2; cursor: default; }
+
+        .rank-table tr.rank-flash td { background-color: #1e2533; transition: background-color 0.4s ease; }
+
         .rank-input {
             width: 100%;
             background: transparent;
@@ -378,6 +406,27 @@
             </div>
         </header>
 
+        <!-- TOP 25 RANKINGS (Rafael e Mayara) -->
+        <div class="capture-area" id="rankingsCaptureArea">
+            <div class="rankings-layout">
+                <div class="rank-column-red">
+                    <h2>My Top 25</h2>
+                    <table class="rank-table">
+                        <thead><tr><th>Rank</th><th>Concert / Band / Year</th><th class="rank-move-head">Move</th></tr></thead>
+                        <tbody id="myRankBody"></tbody>
+                    </table>
+                </div>
+
+                <div class="rank-column-blue">
+                    <h2>Her Top 25</h2>
+                    <table class="rank-table">
+                        <thead><tr><th>Rank</th><th>Concert / Band / Year</th><th class="rank-move-head">Move</th></tr></thead>
+                        <tbody id="herRankBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
         <!-- VENUES MANAGEMENT CARD -->
         <section class="card" style="border-top: 4px solid #00d2ff;">
             <h2 style="color: #00d2ff;">Manage Venues / Concert Halls</h2>
@@ -484,27 +533,6 @@
             </form>
         </section>
 
-        <!-- TOP 20 RANKINGS (Rafael e Mayara) -->
-        <div class="capture-area" id="rankingsCaptureArea">
-            <div class="rankings-layout">
-                <div class="rank-column-red">
-                    <h2>My Top 20</h2>
-                    <table class="rank-table">
-                        <thead><tr><th>Rank</th><th>Concert / Band / Year</th></tr></thead>
-                        <tbody id="myRankBody"></tbody>
-                    </table>
-                </div>
-
-                <div class="rank-column-blue">
-                    <h2>Her Top 20</h2>
-                    <table class="rank-table">
-                        <thead><tr><th>Rank</th><th>Concert / Band / Year</th></tr></thead>
-                        <tbody id="herRankBody"></tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
         <!-- HISTORIC LOGS LIST, FILTERS & AGENDA -->
         <div class="capture-area" id="agendaCaptureArea">
             <section class="history-section">
@@ -554,8 +582,14 @@
         // --- DATA BACKBONE ENGINE ---
         let venuesList = [];
         let concertHistory = [];
-        let myTop20 = Array(20).fill({show: ""});
-        let herTop20 = Array(20).fill({show: ""});
+        // Nomes das variáveis/chaves mantidos (myTop20/herTop20) para compatibilidade com backups e localStorage existentes
+        const RANK_SIZE = 25;
+        let myTop20 = emptyRank();
+        let herTop20 = emptyRank();
+
+        function emptyRank() {
+            return Array.from({ length: RANK_SIZE }, () => ({ show: "" }));
+        }
 
         function loadAllData() {
             try {
@@ -565,8 +599,8 @@
                 if (embedded && embedded.history && embedded.history.length > 0) {
                     concertHistory = embedded.history;
                     venuesList = embedded.venues || [];
-                    myTop20 = embedded.myTop || Array(20).fill({show: ""});
-                    herTop20 = embedded.herTop || Array(20).fill({show: ""});
+                    myTop20 = embedded.myTop || emptyRank();
+                    herTop20 = embedded.herTop || emptyRank();
                     saveToLocalStorage();
                     return;
                 }
@@ -574,8 +608,8 @@
 
             venuesList = JSON.parse(localStorage.getItem('metal_venues')) || [];
             concertHistory = JSON.parse(localStorage.getItem('metal_concert_history')) || [];
-            myTop20 = JSON.parse(localStorage.getItem('metal_my_top20_clean')) || Array(20).fill({show: ""});
-            herTop20 = JSON.parse(localStorage.getItem('metal_her_top20_clean')) || Array(20).fill({show: ""});
+            myTop20 = JSON.parse(localStorage.getItem('metal_my_top20_clean')) || emptyRank();
+            herTop20 = JSON.parse(localStorage.getItem('metal_her_top20_clean')) || emptyRank();
         }
 
         function saveToLocalStorage() {
@@ -637,27 +671,68 @@
             renderRankTable('herRankBody', herTop20, 'her');
         }
 
+        function getRankArray(userKey) {
+            return userKey === 'my' ? myTop20 : herTop20;
+        }
+
         function renderRankTable(tableId, dataArray, userKey) {
             const tbody = document.getElementById(tableId); tbody.innerHTML = '';
-            if(dataArray.length < 20) { while(dataArray.length < 20) dataArray.push({show: ""}); }
-            
+            while (dataArray.length < RANK_SIZE) dataArray.push({show: ""});
+
             dataArray.forEach((item, index) => {
+                if (!item || typeof item !== 'object') { item = { show: item ? String(item) : "" }; dataArray[index] = item; }
                 const tr = document.createElement('tr');
-                tr.innerHTML = `<td class="rank-number">${index + 1}</td><td><input type="text" class="rank-input" placeholder="..." value="${escapeHtml(item.show)}" data-index="${index}" data-user="${userKey}"></td>`;
+                tr.innerHTML = `<td class="rank-number">${index + 1}</td>` +
+                    `<td><input type="text" class="rank-input" placeholder="..." value="${escapeHtml(item.show)}" data-index="${index}" data-user="${userKey}" title="Alt + ↑/↓ to move"></td>` +
+                    `<td class="rank-move">` +
+                        `<button type="button" class="move-btn" data-dir="-1" title="Move up" ${index === 0 ? 'disabled' : ''}>▲</button>` +
+                        `<button type="button" class="move-btn" data-dir="1" title="Move down" ${index === dataArray.length - 1 ? 'disabled' : ''}>▼</button>` +
+                    `</td>`;
+                tr.querySelectorAll('.move-btn').forEach(btn => {
+                    btn.addEventListener('click', () => moveRank(userKey, index, Number(btn.dataset.dir), 'button'));
+                });
                 tbody.appendChild(tr);
             });
-            tbody.querySelectorAll('input').forEach(input => input.addEventListener('change', handleRankChange));
+            tbody.querySelectorAll('input').forEach(input => {
+                input.addEventListener('change', handleRankChange);
+                // Atalho de teclado: Alt + Seta para cima/baixo move a banda
+                input.addEventListener('keydown', e => {
+                    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                        e.preventDefault();
+                        handleRankChange(e); // garante que o texto digitado seja salvo antes de mover
+                        moveRank(userKey, Number(input.dataset.index), e.key === 'ArrowUp' ? -1 : 1, 'input');
+                    }
+                });
+            });
         }
 
         function handleRankChange(e) {
-            const index = e.target.dataset.index;
-            const user = e.target.dataset.user;
-            if (user === 'my') {
-                myTop20[index] = { show: e.target.value };
-            } else {
-                herTop20[index] = { show: e.target.value };
-            }
+            const index = Number(e.target.dataset.index);
+            getRankArray(e.target.dataset.user)[index] = { show: e.target.value };
             saveToLocalStorage();
+        }
+
+        // Troca a posição de uma banda com a vizinha (dir: -1 sobe, 1 desce)
+        function moveRank(userKey, index, dir, focusTarget) {
+            const arr = getRankArray(userKey);
+            const target = index + dir;
+            if (target < 0 || target >= arr.length) return;
+
+            [arr[index], arr[target]] = [arr[target], arr[index]];
+            saveToLocalStorage();
+
+            const tableId = userKey === 'my' ? 'myRankBody' : 'herRankBody';
+            renderRankTable(tableId, arr, userKey);
+
+            // Mantém o foco na banda movida para permitir cliques/atalhos seguidos
+            const row = document.getElementById(tableId).rows[target];
+            if (!row) return;
+            row.classList.add('rank-flash');
+            setTimeout(() => row.classList.remove('rank-flash'), 400);
+            const toFocus = focusTarget === 'input'
+                ? row.querySelector('.rank-input')
+                : row.querySelector(`.move-btn[data-dir="${dir}"]:not(:disabled)`) || row.querySelector('.move-btn:not(:disabled)');
+            if (toFocus) toFocus.focus();
         }
 
         // --- SISTEMA GENÉRICO DE EXPORTAÇÃO DE IMAGEM (html2canvas) ---
@@ -665,7 +740,7 @@
             const target = document.getElementById(elementId);
             
             // Oculta temporariamente ações de botões para tirar a foto perfeitamente limpa se for a agenda
-            const actions = target.querySelectorAll('.history-row-actions, .filter-bar');
+            const actions = target.querySelectorAll('.history-row-actions, .filter-bar, .rank-move, .rank-move-head');
             actions.forEach(el => el.style.opacity = '0');
 
             html2canvas(target, {
@@ -774,7 +849,7 @@
             const now = new Date();
 
             let filtered = concertHistory.filter(item => {
-                const matchText = item.eventName.toLowerCase().includes(fText) || (item.notes && item.notes.toLowerCase().includes(fText));
+                const matchText = (item.eventName || '').toLowerCase().includes(fText) || (item.notes && item.notes.toLowerCase().includes(fText));
                 const matchVenue = fVenue === "" || item.venue === fVenue;
                 const matchTicket = fTicket === "" || item.ticketType === fTicket;
                 
@@ -854,6 +929,7 @@
             const a = document.createElement('a');
             a.href = url; a.download = `metal_concert_log_backup_${Date.now()}.json`;
             a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000); // libera memória do arquivo gerado
         };
 
         window.importBackup = function(e) {
@@ -866,8 +942,8 @@
                     if (parsed) {
                         concertHistory = parsed.history || [];
                         venuesList = parsed.venues || [];
-                        myTop20 = parsed.myTop || Array(20).fill({show: ""});
-                        herTop20 = parsed.herTop || Array(20).fill({show: ""});
+                        myTop20 = parsed.myTop || emptyRank();
+                        herTop20 = parsed.herTop || emptyRank();
                         saveToLocalStorage();
                         renderVenues();
                         initRankTables();
@@ -877,11 +953,12 @@
                 } catch(err) { alert("Invalid backup file."); }
             };
             reader.readAsText(file);
+            e.target.value = ''; // permite recarregar o mesmo arquivo novamente
         };
 
         function escapeHtml(str) {
-            if (!str) return '';
-            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+            if (str === null || str === undefined) return '';
+            return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
         }
 
         // --- APP INITIALIZATION ---
